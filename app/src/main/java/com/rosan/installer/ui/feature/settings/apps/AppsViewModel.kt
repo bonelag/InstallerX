@@ -6,12 +6,14 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.provider.Settings
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -73,6 +75,16 @@ class AppsViewModel(
 
     private val _toastEvents = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val toastEvents: SharedFlow<String> = _toastEvents.asSharedFlow()
+
+    data class ShareFileEvent(
+        val uri: Uri,
+        val mimeType: String,
+    )
+
+    private val _shareEvents = MutableSharedFlow<ShareFileEvent>(extraBufferCapacity = 2)
+    val shareEvents: SharedFlow<ShareFileEvent> = _shareEvents.asSharedFlow()
+
+    private var isSharing = false
 
     private val loadedIcons = ConcurrentHashMap<String, ImageBitmap>()
     private var loadAppsJob: Job? = null
@@ -430,6 +442,94 @@ class AppsViewModel(
                 _toastEvents.tryEmit(context.getString(R.string.app_info_extract_failed))
             }
         }
+    }
+
+    fun shareApk(detail: InstalledAppDetail) {
+        if (isSharing) return
+        val app = detail.summary
+        if (app.apkPath.isBlank()) {
+            _toastEvents.tryEmit(context.getString(R.string.app_info_share_failed))
+            return
+        }
+
+        isSharing = true
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val authority = "${context.packageName}.fileprovider"
+                val isSplit = app.splitPaths.isNotEmpty()
+                val mimeType = if (isSplit) "application/zip" else "application/vnd.android.package-archive"
+
+                val shareUri: Uri? = if (!isSplit) {
+                    val directFile = File(app.apkPath)
+                    val directUri = if (directFile.isFile && directFile.canRead()) {
+                        runCatching { FileProvider.getUriForFile(context, authority, directFile) }.getOrNull()
+                    } else {
+                        null
+                    }
+                    directUri ?: stageShareFile(app, isSplit = false, authority = authority)
+                } else {
+                    _toastEvents.tryEmit(context.getString(R.string.app_info_preparing_share))
+                    stageShareFile(app, isSplit = true, authority = authority)
+                }
+
+                if (shareUri != null) {
+                    _shareEvents.tryEmit(ShareFileEvent(uri = shareUri, mimeType = mimeType))
+                } else {
+                    _toastEvents.tryEmit(context.getString(R.string.app_info_share_failed))
+                }
+            } catch (e: Exception) {
+                Timber.e(e, "Failed to share APK for ${app.packageName}")
+                _toastEvents.tryEmit(context.getString(R.string.app_info_share_failed))
+            } finally {
+                isSharing = false
+            }
+        }
+    }
+
+    private fun stageShareFile(
+        app: InstalledAppSummary,
+        isSplit: Boolean,
+        authority: String,
+    ): Uri? {
+        val shareDir = File(context.cacheDir, "share").apply { mkdirs() }
+        shareDir.listFiles()?.forEach { file ->
+            if (file.isFile) runCatching { file.delete() }
+        }
+        val ext = if (isSplit) ".apks" else ".apk"
+        val safeBase = "${app.label}_${app.versionName}"
+            .replace(Regex("[^a-zA-Z0-9._-]"), "_")
+            .trim('_')
+            .ifBlank { app.packageName }
+        val stagedFile = File(shareDir, "$safeBase$ext")
+
+        val written = runCatching {
+            stagedFile.outputStream().use { output ->
+                if (!isSplit) {
+                    File(app.apkPath).inputStream().use { input ->
+                        input.copyTo(output)
+                    }
+                } else {
+                    ZipOutputStream(output).use { zipOut ->
+                        val allFiles = listOf(File(app.apkPath)) + app.splitPaths.map(::File)
+                        allFiles.filter { it.isFile && it.canRead() }.forEachIndexed { index, file ->
+                            val entryName = if (index == 0) "base.apk" else file.name
+                            zipOut.putNextEntry(ZipEntry(entryName))
+                            file.inputStream().use { input ->
+                                input.copyTo(zipOut)
+                            }
+                            zipOut.closeEntry()
+                        }
+                    }
+                }
+            }
+            stagedFile.isFile && stagedFile.length() > 0L
+        }.onFailure {
+            runCatching { stagedFile.delete() }
+            Timber.e(it, "Failed to stage APK for sharing: ${app.packageName}")
+        }.getOrDefault(false)
+
+        if (!written) return null
+        return runCatching { FileProvider.getUriForFile(context, authority, stagedFile) }.getOrNull()
     }
 
     fun peekIcon(app: InstalledAppSummary): ImageBitmap? = loadedIcons["${app.packageName}:${app.lastUpdateTime}"]

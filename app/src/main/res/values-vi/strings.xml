@@ -1018,6 +1018,8 @@
     <string name="app_info_extracting">Đang trích xuất…</string>
     <string name="app_info_extract_success">Đã trích xuất vào Download/%1$s</string>
     <string name="app_info_extract_failed">Trích xuất APK thất bại</string>
+    <string name="app_info_preparing_share">Đang chuẩn bị chia sẻ…</string>
+    <string name="app_info_share_failed">Chia sẻ APK thất bại</string>
     <string name="app_info_splits_suffix">%1$s (+%2$d gói tách)</string>
     <string name="app_info_signature_unknown">Không rõ</string>
 </resources>

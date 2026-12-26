@@ -4,7 +4,13 @@
 
 package com.rosan.installer.ui.family.md3.settings.apps
 
+import android.app.Activity
 import android.content.ClipData
+import android.content.ComponentName
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.os.Build
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
@@ -83,6 +89,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rosan.installer.R
+import com.rosan.installer.ui.activity.InstallerActivity
 import com.rosan.installer.ui.core.icons.AppIcons
 import com.rosan.installer.ui.core.theme.bottomShape
 import com.rosan.installer.ui.core.theme.middleShape
@@ -128,6 +135,36 @@ fun AppsPage(
     LaunchedEffect(viewModel) {
         viewModel.toastEvents.collect { message ->
             context.toast(message)
+        }
+    }
+
+    LaunchedEffect(viewModel) {
+        viewModel.shareEvents.collect { event ->
+            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                type = event.mimeType
+                putExtra(Intent.EXTRA_STREAM, event.uri)
+                clipData = ClipData.newRawUri(null, event.uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val activity = context.findHostActivity()
+            val chooser = Intent.createChooser(shareIntent, null).apply {
+                clipData = ClipData.newRawUri(null, event.uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                    putExtra(
+                        Intent.EXTRA_EXCLUDE_COMPONENTS,
+                        arrayOf(
+                            ComponentName(context, InstallerActivity::class.java),
+                            ComponentName(context, "${context.packageName}.InstallStart"),
+                        ),
+                    )
+                }
+                if (activity == null) {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            }
+            runCatching { context.startActivity(chooser) }
+                .onFailure { context.toast(R.string.app_info_share_failed) }
         }
     }
 
@@ -455,6 +492,9 @@ fun AppsPage(
             onExtract = {
                 viewModel.extractApk(detail)
             },
+            onShare = {
+                viewModel.shareApk(detail)
+            },
             onCopy = { _, value ->
                 context.toast(R.string.copied_format, value)
             },
@@ -545,6 +585,7 @@ private fun Material3AppDetailDialog(
     onDetails: () -> Unit,
     onUninstall: () -> Unit,
     onExtract: () -> Unit,
+    onShare: () -> Unit,
     onCopy: (String, String) -> Unit,
 ) {
     val app = detail.summary
@@ -578,7 +619,8 @@ private fun Material3AppDetailDialog(
                         modifier = Modifier
                             .size(48.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                            .clickable(onClick = onShare),
                         contentAlignment = Alignment.Center,
                     ) {
                         if (icon != null) {
@@ -739,4 +781,10 @@ private fun Material3InfoRow(
             overflow = TextOverflow.Ellipsis,
         )
     }
+}
+
+private tailrec fun Context.findHostActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findHostActivity()
+    else -> null
 }

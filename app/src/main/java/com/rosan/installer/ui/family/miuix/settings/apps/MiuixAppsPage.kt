@@ -2,7 +2,13 @@
 // Copyright (C) 2026 InstallerX Revived contributors
 package com.rosan.installer.ui.family.miuix.settings.apps
 
+import android.app.Activity
 import android.content.ClipData
+import android.content.ComponentName
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Image
@@ -56,6 +62,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rosan.installer.R
+import com.rosan.installer.ui.activity.InstallerActivity
 import com.rosan.installer.ui.core.icons.AppIcons
 import com.rosan.installer.ui.family.miuix.widgets.InstallerMiuixTopAppBar
 import com.rosan.installer.ui.family.miuix.widgets.InstallerMiuixTopBarIconButton
@@ -138,6 +145,36 @@ fun MiuixAppsPage(
     LaunchedEffect(viewModel) {
         viewModel.toastEvents.collect { message ->
             context.toast(message)
+        }
+    }
+
+    LaunchedEffect(viewModel) {
+        viewModel.shareEvents.collect { event ->
+            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                type = event.mimeType
+                putExtra(Intent.EXTRA_STREAM, event.uri)
+                clipData = ClipData.newRawUri(null, event.uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val activity = context.findHostActivity()
+            val chooser = Intent.createChooser(shareIntent, null).apply {
+                clipData = ClipData.newRawUri(null, event.uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                    putExtra(
+                        Intent.EXTRA_EXCLUDE_COMPONENTS,
+                        arrayOf(
+                            ComponentName(context, InstallerActivity::class.java),
+                            ComponentName(context, "${context.packageName}.InstallStart"),
+                        ),
+                    )
+                }
+                if (activity == null) {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            }
+            runCatching { context.startActivity(chooser) }
+                .onFailure { context.toast(R.string.app_info_share_failed) }
         }
     }
 
@@ -486,6 +523,9 @@ fun MiuixAppsPage(
             onExtract = {
                 viewModel.extractApk(detail)
             },
+            onShare = {
+                viewModel.shareApk(detail)
+            },
             onCopy = { label, value ->
                 context.toast(R.string.copied_format, value)
             },
@@ -638,6 +678,7 @@ private fun MiuixAppDetailDialog(
     onDetails: () -> Unit,
     onUninstall: () -> Unit,
     onExtract: () -> Unit,
+    onShare: () -> Unit,
     onCopy: (String, String) -> Unit,
 ) {
     val app = detail.summary
@@ -667,7 +708,8 @@ private fun MiuixAppDetailDialog(
                         modifier = Modifier
                             .size(48.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(MiuixTheme.colorScheme.secondaryContainer.copy(alpha = 0.4f)),
+                            .background(MiuixTheme.colorScheme.secondaryContainer.copy(alpha = 0.4f))
+                            .clickable(onClick = onShare),
                         contentAlignment = Alignment.Center,
                     ) {
                         if (icon != null) {
@@ -843,4 +885,10 @@ private fun MiuixInfoRow(
             overflow = TextOverflow.Ellipsis,
         )
     }
+}
+
+private tailrec fun Context.findHostActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findHostActivity()
+    else -> null
 }

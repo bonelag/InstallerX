@@ -182,8 +182,8 @@ jobs:
             - **VERSION_CODE**: `${{ steps.meta.outputs.version_code }}`
             - **Build type**: `${{ steps.meta.outputs.build_type }}`
             - **Commit**: `${{ steps.meta.outputs.short_sha }}`
-            - **Size**: `${{ steps.meta.outputs.size_bytes }}` bytes
-            - **SHA-256**: `${{ steps.meta.outputs.sha256 }}`
+            - **Size**: `${{ steps.verify.outputs.size_bytes }}` bytes
+            - **SHA-256**: `${{ steps.verify.outputs.sha256 }}`
             - **Verification**: `zipalign -c 4 PASS` & signature block verified against `signing/packageinstaller_orig_sig.zip`
           files: |
             dist/${{ steps.meta.outputs.out_name }}
