@@ -1,0 +1,190 @@
+name: Build & Release System APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: 'Release tag (optional, defaults to vYYYY.MM.DD-<short_sha>)'
+        required: false
+        type: string
+        default: ''
+      build_type:
+        description: 'Build type'
+        required: false
+        type: choice
+        options:
+          - release
+          - debug
+        default: 'release'
+      prerelease:
+        description: 'Mark release as prerelease'
+        required: false
+        type: boolean
+        default: false
+      app_id:
+        description: 'Override applicationId'
+        required: false
+        type: string
+        default: 'com.android.packageinstaller'
+      version_code:
+        description: 'Override versionCode'
+        required: false
+        type: string
+        default: '100000000'
+  push:
+    tags:
+      - 'v*'
+
+concurrency:
+  group: build-system-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build_and_release:
+    name: Build and Release System APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      packages: read
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Resolve build metadata
+        id: meta
+        env:
+          INPUT_TAG: ${{ inputs.tag_name }}
+          INPUT_BUILD_TYPE: ${{ inputs.build_type }}
+          INPUT_APP_ID: ${{ inputs.app_id }}
+          INPUT_VERSION_CODE: ${{ inputs.version_code }}
+          INPUT_PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          SHORT_SHA=$(git rev-parse --short=7 HEAD)
+          DATE_TAG=$(date -u +'%Y.%m.%d')
+
+          APP_ID="${INPUT_APP_ID:-com.android.packageinstaller}"
+          VERSION_CODE="${INPUT_VERSION_CODE:-100000000}"
+          BUILD_TYPE="${INPUT_BUILD_TYPE:-release}"
+          IS_PRERELEASE="false"
+          if [ "${INPUT_PRERELEASE}" = "true" ]; then
+            IS_PRERELEASE="true"
+          fi
+
+          if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref_type }}" = "tag" ]; then
+            TAG_NAME="${{ github.ref_name }}"
+          elif [ -n "${INPUT_TAG}" ]; then
+            TAG_NAME="${INPUT_TAG}"
+          else
+            TAG_NAME="v${DATE_TAG}-${SHORT_SHA}"
+          fi
+
+          if [ "${BUILD_TYPE}" = "debug" ]; then
+            GRADLE_TASK=":app:assemblePreviewDebug"
+            BUILT_APK="app/build/outputs/apk/Preview/debug/app-Preview-debug.apk"
+            OUT_NAME="InstallerX_system_packageinstaller-${TAG_NAME}-debug.apk"
+          else
+            GRADLE_TASK=":app:assemblePreviewRelease"
+            BUILT_APK="app/build/outputs/apk/Preview/release/app-Preview-release.apk"
+            OUT_NAME="InstallerX_system_packageinstaller-${TAG_NAME}.apk"
+          fi
+
+          echo "short_sha=${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+          echo "app_id=${APP_ID}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "build_type=${BUILD_TYPE}" >> "$GITHUB_OUTPUT"
+          echo "is_prerelease=${IS_PRERELEASE}" >> "$GITHUB_OUTPUT"
+          echo "tag_name=${TAG_NAME}" >> "$GITHUB_OUTPUT"
+          echo "gradle_task=${GRADLE_TASK}" >> "$GITHUB_OUTPUT"
+          echo "built_apk=${BUILT_APK}" >> "$GITHUB_OUTPUT"
+          echo "out_name=${OUT_NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v6
+        with:
+          distribution: 'zulu'
+          java-version: '25'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          build-scan-terms-of-use-url: "https://gradle.com/help/legal-terms-of-use"
+          build-scan-terms-of-use-agree: "yes"
+          build-scan-publish: false
+          cache-read-only: false
+
+      - name: Build APK
+        env:
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          chmod +x gradlew
+          ./gradlew "${{ steps.meta.outputs.gradle_task }}" \
+            -PAPP_ID="${{ steps.meta.outputs.app_id }}" \
+            -PVERSION_CODE="${{ steps.meta.outputs.version_code }}" \
+            --console=plain
+
+      - name: Repack with extracted system signature
+        run: |
+          mkdir -p dist
+          python3 signing/repack_sig.py repack \
+            signing/packageinstaller_orig_sig.zip \
+            "${{ steps.meta.outputs.built_apk }}" \
+            "dist/${{ steps.meta.outputs.out_name }}"
+
+      - name: Verify zipalign, signature & checksum
+        id: verify
+        run: |
+          OUT_NAME="${{ steps.meta.outputs.out_name }}"
+          OUT_PATH="dist/${OUT_NAME}"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          ZIPALIGN=$(find "${SDK_ROOT}/build-tools" -maxdepth 2 -type f -name zipalign | sort -V | tail -n 1 || true)
+          if [ -z "${ZIPALIGN}" ]; then
+            echo "ERROR: zipalign not found under ${SDK_ROOT}/build-tools"
+            ls -la "${SDK_ROOT}/build-tools" || true
+            exit 1
+          fi
+          echo "Using zipalign: ${ZIPALIGN}"
+          "${ZIPALIGN}" -c 4 "${OUT_PATH}"
+          echo "zipalign_status=PASS" >> "$GITHUB_OUTPUT"
+
+          python3 signing/repack_sig.py verify signing/packageinstaller_orig_sig.zip "${OUT_PATH}"
+
+          (cd dist && sha256sum "${OUT_NAME}" > "${OUT_NAME}.sha256")
+          SHA256=$(cut -d ' ' -f 1 "dist/${OUT_NAME}.sha256")
+          SIZE_BYTES=$(stat -c '%s' "${OUT_PATH}")
+          echo "sha256=${SHA256}" >> "$GITHUB_OUTPUT"
+          echo "size_bytes=${SIZE_BYTES}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.meta.outputs.out_name }}
+          path: dist/${{ steps.meta.outputs.out_name }}
+          if-no-files-found: error
+          retention-days: 30
+          archive: false
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          name: "InstallerX System PackageInstaller (${{ steps.meta.outputs.tag_name }})"
+          tag_name: ${{ steps.meta.outputs.tag_name }}
+          target_commitish: ${{ github.sha }}
+          draft: false
+          prerelease: ${{ steps.meta.outputs.is_prerelease == 'true' }}
+          generate_release_notes: true
+          body: |
+            - **APP_ID**: `${{ steps.meta.outputs.app_id }}`
+            - **VERSION_CODE**: `${{ steps.meta.outputs.version_code }}`
+            - **Build type**: `${{ steps.meta.outputs.build_type }}`
+            - **Commit**: `${{ steps.meta.outputs.short_sha }}`
+            - **Size**: `${{ steps.meta.outputs.size_bytes }}` bytes
+            - **SHA-256**: `${{ steps.meta.outputs.sha256 }}`
+            - **Verification**: `zipalign -c 4 PASS` & signature block verified against `signing/packageinstaller_orig_sig.zip`
+          files: |
+            dist/${{ steps.meta.outputs.out_name }}
+            dist/${{ steps.meta.outputs.out_name }}.sha256

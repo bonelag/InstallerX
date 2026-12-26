@@ -4,7 +4,6 @@ chcp 65001 >nul
 
 set "CALLER_DIR=%CD%"
 cd /d "%~dp0"
-set "SELF_BAT=%~f0"
 set "ROOT_DIR=%cd%"
 for %%I in ("%ROOT_DIR%\..") do set "PARENT_DIR=%%~fI"
 
@@ -14,6 +13,7 @@ set "BUILD_TYPE=release"
 set "GRADLE_TASK=:app:assemblePreviewRelease"
 set "BUILT_APK=%ROOT_DIR%\app\build\outputs\apk\Preview\release\app-Preview-release.apk"
 set "SIG_BUNDLE=%ROOT_DIR%\signing\packageinstaller_orig_sig.zip"
+set "REPACK_SCRIPT=%ROOT_DIR%\signing\repack_sig.py"
 if not defined OUT_APK set "OUT_APK=%PARENT_DIR%\InstallerX_system_packageinstaller.apk"
 set "DO_INSTALL=0"
 set "DO_EXTRACT=0"
@@ -55,6 +55,11 @@ if not errorlevel 1 (
 )
 if not defined PYTHON_CMD (
     echo [ERROR] Khong tim thay Python ^(python hoac py -3^).
+    exit /b 1
+)
+
+if not exist "%REPACK_SCRIPT%" (
+    echo [ERROR] Khong tim thay script repack: %REPACK_SCRIPT%
     exit /b 1
 )
 
@@ -131,7 +136,7 @@ echo ===========================================================================
 echo [2/3] Gan chu ky he thong tu: %SIG_SRC%
 echo ============================================================================
 
-%PYTHON_CMD% -c "import pathlib, sys; marker = '#_' + '_PY_START__'; s = pathlib.Path(sys.argv[1]).read_text(encoding='utf-8').split(marker, 1)[1]; exec(compile(s, sys.argv[1], 'exec'))" "%SELF_BAT%" repack "%SIG_SRC%" "%BUILT_APK%" "%OUT_APK%"
+%PYTHON_CMD% "%REPACK_SCRIPT%" repack "%SIG_SRC%" "%BUILT_APK%" "%OUT_APK%"
 if errorlevel 1 (
     echo [ERROR] Repack giu chu ky that bai!
     exit /b 1
@@ -212,7 +217,7 @@ echo ===========================================================================
 echo [EXTRACT] Trich xuat chu ky goc tu: %EXTRACT_SRC%
 echo           Output bundle: %SIG_BUNDLE%
 echo ============================================================================
-%PYTHON_CMD% -c "import pathlib, sys; marker = '#_' + '_PY_START__'; s = pathlib.Path(sys.argv[1]).read_text(encoding='utf-8').split(marker, 1)[1]; exec(compile(s, sys.argv[1], 'exec'))" "%SELF_BAT%" extract "%EXTRACT_SRC%" "%SIG_BUNDLE%"
+%PYTHON_CMD% "%REPACK_SCRIPT%" extract "%EXTRACT_SRC%" "%SIG_BUNDLE%"
 if errorlevel 1 (
     echo [ERROR] Trich xuat chu ky that bai!
     exit /b 1
@@ -227,239 +232,3 @@ echo.
 echo Bien moi truong tuy chon:
 echo   OUT_APK   Duong dan file APK dau ra ^(mac dinh: %OUT_APK%^)
 exit /b 0
-
-#__PY_START__
-import json
-import struct
-import sys
-import zipfile
-from pathlib import Path
-
-SIG_BLOCK_MAGIC = b"APK Sig Block 42"
-ALIGN_EXTRA_ID = 0xD935
-V1_SIG_SUFFIXES = (".SF", ".RSA", ".DSA", ".EC")
-
-BUNDLE_SIG_BLOCK = "apk_sig_block.bin"
-BUNDLE_METADATA = "metadata.json"
-BUNDLE_META_PREFIX = "meta_inf/"
-
-
-def find_eocd(data: bytes) -> int:
-    min_off = max(0, len(data) - 65557)
-    pos = len(data) - 22
-    while pos >= min_off:
-        pos = data.rfind(b"PK\x05\x06", min_off, pos + 4)
-        if pos < 0:
-            break
-        cmt_len = struct.unpack_from("<H", data, pos + 20)[0]
-        if pos + 22 + cmt_len == len(data):
-            return pos
-        pos -= 1
-    raise ValueError("Valid ZIP EOCD record not found")
-
-
-def extract_apk_sig_block(apk_path: Path) -> bytes:
-    data = apk_path.read_bytes()
-    eocd = find_eocd(data)
-    cd_off = struct.unpack_from("<I", data, eocd + 16)[0]
-    if cd_off < 32 or data[cd_off - 16 : cd_off] != SIG_BLOCK_MAGIC:
-        raise ValueError(f"APK Signing Block magic not found before cd_off={cd_off}")
-    blk_size_tail = struct.unpack_from("<Q", data, cd_off - 24)[0]
-    sig_start = cd_off - 8 - blk_size_tail
-    if sig_start < 0:
-        raise ValueError(f"Invalid APK Signing Block size: {blk_size_tail}")
-    blk_size_head = struct.unpack_from("<Q", data, sig_start)[0]
-    if blk_size_head != blk_size_tail:
-        raise ValueError(f"Mismatched APK Signing Block sizes: {blk_size_head} != {blk_size_tail}")
-    return data[sig_start:cd_off]
-
-
-def safe_datetime(dt: tuple[int, ...] | list[int]) -> tuple[int, int, int, int, int, int]:
-    y, m, d, hh, mm, ss = dt[:6]
-    if y < 1980 or m < 1 or m > 12 or d < 1 or d > 31:
-        return (1981, 1, 1, 1, 1, 2)
-    return (y, m, d, hh, mm, ss)
-
-
-def is_orig_sig_meta_entry(name: str) -> bool:
-    upper = name.upper()
-    if upper in ("META-INF/MANIFEST.MF", "META-INF/SIG-VSIGNER.TXT"):
-        return True
-    return upper.startswith("META-INF/") and "/" not in upper[9:] and upper.endswith(V1_SIG_SUFFIXES)
-
-
-def make_align_extra(header_offset: int, fname_len: int, align: int) -> bytes:
-    base = header_offset + 30 + fname_len
-    if base % align == 0:
-        return b""
-    pad = (align - ((base + 6) % align)) % align
-    return struct.pack("<HHH", ALIGN_EXTRA_ID, 2 + pad, align) + (b"\x00" * pad)
-
-
-def cmd_extract(orig_apk: Path, out_bundle: Path) -> None:
-    if not orig_apk.is_file():
-        raise FileNotFoundError(f"Original APK not found: {orig_apk}")
-
-    sig_block = extract_apk_sig_block(orig_apk)
-    if not sig_block:
-        raise ValueError("Extracted APK Signing Block is empty")
-
-    orig_sig_entries: list[tuple[dict, bytes]] = []
-    with zipfile.ZipFile(orig_apk, "r") as z_orig:
-        for info in z_orig.infolist():
-            if is_orig_sig_meta_entry(info.filename):
-                payload = z_orig.read(info.filename)
-                orig_sig_entries.append(
-                    (
-                        {
-                            "filename": info.filename,
-                            "date_time": list(info.date_time),
-                            "external_attr": info.external_attr,
-                            "create_system": info.create_system,
-                            "file_size": len(payload),
-                        },
-                        payload,
-                    )
-                )
-
-    if not orig_sig_entries:
-        raise ValueError(f"No META-INF signature entries found in {orig_apk}")
-
-    out_bundle.parent.mkdir(parents=True, exist_ok=True)
-    tmp_bundle = out_bundle.with_suffix(".zip.tmp")
-
-    metadata = {
-        "format": 1,
-        "source": orig_apk.name,
-        "sig_block_size": len(sig_block),
-        "entries": [meta for meta, _ in orig_sig_entries],
-    }
-
-    with zipfile.ZipFile(tmp_bundle, "w", compression=zipfile.ZIP_DEFLATED) as z_bundle:
-        z_bundle.writestr(
-            zipfile.ZipInfo(BUNDLE_SIG_BLOCK, (2026, 1, 1, 0, 0, 0)),
-            sig_block,
-            compress_type=zipfile.ZIP_DEFLATED,
-        )
-        z_bundle.writestr(
-            zipfile.ZipInfo(BUNDLE_METADATA, (2026, 1, 1, 0, 0, 0)),
-            json.dumps(metadata, indent=2).encode("utf-8"),
-            compress_type=zipfile.ZIP_DEFLATED,
-        )
-        for meta, payload in orig_sig_entries:
-            z_bundle.writestr(
-                zipfile.ZipInfo(BUNDLE_META_PREFIX + meta["filename"], (2026, 1, 1, 0, 0, 0)),
-                payload,
-                compress_type=zipfile.ZIP_DEFLATED,
-            )
-
-    tmp_bundle.replace(out_bundle)
-    print(
-        f"[OK] Extracted signature bundle: {out_bundle} | "
-        f"bundle_size={out_bundle.stat().st_size} bytes | "
-        f"sig_entries={len(orig_sig_entries)} | sig_block={len(sig_block)} bytes"
-    )
-
-
-def load_signature_source(sig_src: Path) -> tuple[bytes, list[tuple[dict, bytes]]]:
-    with zipfile.ZipFile(sig_src, "r") as z_sig:
-        names = set(z_sig.namelist())
-        if BUNDLE_SIG_BLOCK in names and BUNDLE_METADATA in names:
-            sig_block = z_sig.read(BUNDLE_SIG_BLOCK)
-            meta = json.loads(z_sig.read(BUNDLE_METADATA).decode("utf-8"))
-            if len(sig_block) != meta["sig_block_size"] or len(sig_block) < 32:
-                raise ValueError("Corrupted APK Signing Block in signature bundle")
-            if sig_block[-16:] != SIG_BLOCK_MAGIC:
-                raise ValueError("Invalid APK Signing Block magic in signature bundle")
-            blk_size_tail = struct.unpack_from("<Q", sig_block, len(sig_block) - 24)[0]
-            blk_size_head = struct.unpack_from("<Q", sig_block, 0)[0]
-            if blk_size_head != blk_size_tail or blk_size_tail != len(sig_block) - 8:
-                raise ValueError("Mismatched APK Signing Block internal sizes in signature bundle")
-
-            entries: list[tuple[dict, bytes]] = []
-            for entry_meta in meta["entries"]:
-                payload = z_sig.read(BUNDLE_META_PREFIX + entry_meta["filename"])
-                if "file_size" in entry_meta and len(payload) != entry_meta["file_size"]:
-                    raise ValueError(f"Size mismatch for signature entry {entry_meta['filename']}")
-                entries.append((entry_meta, payload))
-            if not entries:
-                raise ValueError("Signature bundle contains no META-INF signature entries")
-            return sig_block, entries
-
-        sig_block = extract_apk_sig_block(sig_src)
-        entries = []
-        for info in z_sig.infolist():
-            if is_orig_sig_meta_entry(info.filename):
-                payload = z_sig.read(info.filename)
-                entries.append(
-                    (
-                        {
-                            "filename": info.filename,
-                            "date_time": list(info.date_time),
-                            "external_attr": info.external_attr,
-                            "create_system": info.create_system,
-                            "file_size": len(payload),
-                        },
-                        payload,
-                    )
-                )
-        if not entries:
-            raise ValueError(f"No META-INF signature entries found in {sig_src}")
-        return sig_block, entries
-
-
-def cmd_repack(sig_src: Path, built_apk: Path, out_apk: Path) -> None:
-    sig_block, orig_sig_entries = load_signature_source(sig_src)
-    out_apk.parent.mkdir(parents=True, exist_ok=True)
-    tmp_apk = out_apk.with_suffix(".apk.tmp")
-
-    sig_names = {meta["filename"] for meta, _ in orig_sig_entries}
-
-    with zipfile.ZipFile(built_apk, "r") as z_built, zipfile.ZipFile(tmp_apk, "w", allowZip64=False) as z_out:
-        for meta, payload in orig_sig_entries:
-            zi = zipfile.ZipInfo(meta["filename"], safe_datetime(meta["date_time"]))
-            zi.external_attr = meta["external_attr"]
-            zi.create_system = meta["create_system"]
-            z_out.writestr(zi, payload, compress_type=zipfile.ZIP_DEFLATED)
-
-        for info in z_built.infolist():
-            if info.filename in sig_names or is_orig_sig_meta_entry(info.filename):
-                continue
-            payload = z_built.read(info.filename)
-            zi = zipfile.ZipInfo(info.filename, safe_datetime(info.date_time))
-            zi.external_attr = info.external_attr
-            zi.create_system = info.create_system
-            if info.compress_type == zipfile.ZIP_STORED:
-                align = 4096 if info.filename.endswith(".so") else 4
-                fname_len = len(info.filename.encode("utf-8"))
-                zi.extra = make_align_extra(z_out.fp.tell(), fname_len, align)
-                z_out.writestr(zi, payload, compress_type=zipfile.ZIP_STORED)
-            else:
-                z_out.writestr(zi, payload, compress_type=zipfile.ZIP_DEFLATED)
-
-    buf = tmp_apk.read_bytes()
-    eocd = find_eocd(buf)
-    cd_off = struct.unpack_from("<I", buf, eocd + 16)[0]
-    new_cd_off = cd_off + len(sig_block)
-    if new_cd_off >= 0xFFFFFFFF:
-        raise ValueError("Central Directory offset overflows 32-bit ZIP EOCD")
-
-    patched_eocd = bytearray(buf[eocd:])
-    struct.pack_into("<I", patched_eocd, 16, new_cd_off)
-
-    out_apk.write_bytes(buf[:cd_off] + sig_block + buf[cd_off:eocd] + bytes(patched_eocd))
-    tmp_apk.unlink()
-
-    print(
-        f"[OK] Repacked: {out_apk} | size={out_apk.stat().st_size} bytes | "
-        f"sig_entries={len(orig_sig_entries)} | sig_block={len(sig_block)} bytes"
-    )
-
-
-mode = sys.argv[2]
-if mode == "extract":
-    cmd_extract(Path(sys.argv[3]), Path(sys.argv[4]))
-elif mode == "repack":
-    cmd_repack(Path(sys.argv[3]), Path(sys.argv[4]), Path(sys.argv[5]))
-else:
-    raise ValueError(f"Unknown mode: {mode}")
