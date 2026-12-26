@@ -49,6 +49,7 @@ import com.rosan.installer.domain.history.model.InstallMethod
 import com.rosan.installer.domain.history.model.OperationHistoryModel
 import com.rosan.installer.domain.history.model.OperationStatus
 import com.rosan.installer.ui.family.miuix.widgets.AppMiuixBackButton
+import com.rosan.installer.ui.family.miuix.widgets.InstallerMiuixBackButton
 import com.rosan.installer.ui.family.miuix.widgets.InstallerMiuixTopAppBar
 import com.rosan.installer.ui.family.miuix.widgets.InstallerMiuixTopBarIconButton
 import com.rosan.installer.ui.family.miuix.widgets.installerMiuixTopBarScroll
@@ -106,6 +107,7 @@ fun MiuixHistoryPage(
     viewModel: HistoryViewModel = koinViewModel(),
     title: String,
     outerPadding: PaddingValues,
+    onBack: (() -> Unit)? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
@@ -176,6 +178,11 @@ fun MiuixHistoryPage(
                     backdrop = topBarBackdrop,
                     isContentScrolled = isContentScrolled,
                     title = title,
+                    navigationIcon = {
+                        if (onBack != null) {
+                            InstallerMiuixBackButton(onClick = onBack)
+                        }
+                    },
                     actions = {
                         if (useOs4) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -289,7 +296,8 @@ fun MiuixHistoryPage(
                             end = innerPadding.calculateEndPadding(layoutDirection) + outerPadding.calculateEndPadding(
                                 layoutDirection,
                             ) + 16.dp,
-                            bottom = outerPadding.calculateBottomPadding() + 16.dp,
+                            bottom = outerPadding.calculateBottomPadding() +
+                                WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 16.dp,
                         ),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         overscrollEffect = null,

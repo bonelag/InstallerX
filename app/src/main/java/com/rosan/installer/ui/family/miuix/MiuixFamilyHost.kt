@@ -2,9 +2,14 @@
 // Copyright (C) 2026 InstallerX Revived contributors
 package com.rosan.installer.ui.family.miuix
 
+import android.os.Build
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.rosan.installer.R
 import com.rosan.installer.domain.session.repository.InstallerSessionRepository
 import com.rosan.installer.domain.settings.model.preferences.ThemeState
 import com.rosan.installer.ui.family.UiFamilyHost
@@ -12,6 +17,7 @@ import com.rosan.installer.ui.family.UiFamilyPageTheme
 import com.rosan.installer.ui.family.miuix.installer.MiuixInstallerPage
 import com.rosan.installer.ui.family.miuix.settings.config.apply.MiuixApplyPage
 import com.rosan.installer.ui.family.miuix.settings.config.edit.MiuixEditPage
+import com.rosan.installer.ui.family.miuix.settings.history.MiuixHistoryPage
 import com.rosan.installer.ui.family.miuix.settings.home.installer.MiuixDefaultInstallerPage
 import com.rosan.installer.ui.family.miuix.settings.home.priv.MiuixPrivPage
 import com.rosan.installer.ui.family.miuix.settings.preferred.about.MiuixAboutPage
@@ -27,8 +33,10 @@ import com.rosan.installer.ui.family.miuix.settings.preferred.uninstaller.MiuixU
 import com.rosan.installer.ui.feature.settings.SettingsSharedViewModel
 import com.rosan.installer.ui.miuix.theme.MiuixInstallerTheme
 import com.rosan.installer.ui.miuix.theme.rememberMiuixThemeController
+import com.rosan.installer.ui.navigation.LocalNavigator
 import com.rosan.installer.ui.navigation.Route
 import com.rosan.installer.ui.theme.InstallerTheme
+import top.yukonga.miuix.kmp.material.isRenderEffectSupported
 
 internal object MiuixFamilyHost : UiFamilyHost {
     @Composable
@@ -54,8 +62,17 @@ internal object MiuixFamilyHost : UiFamilyHost {
     @Composable
     override fun RouteContent(route: Route, uiState: ThemeState, sharedViewModel: SettingsSharedViewModel) {
         val useBlur = uiState.useBlur
+        val useOs4 = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && uiState.miuixOptions.useOs4 && isRenderEffectSupported()
+        val navigator = LocalNavigator.current
         when (route) {
             Route.Main -> MiuixMainPageWrapper(uiState, sharedViewModel)
+            Route.History -> MiuixHistoryPage(
+                enableBlur = useBlur,
+                useOs4 = useOs4,
+                title = stringResource(R.string.history),
+                outerPadding = PaddingValues(0.dp),
+                onBack = { navigator.pop() },
+            )
             is Route.EditConfig -> MiuixEditPage(id = route.id.takeIf { it != -1L }, useBlur = useBlur)
             is Route.ApplyConfig -> MiuixApplyPage(route.id, useBlur)
             Route.About -> MiuixAboutPage(useBlur)

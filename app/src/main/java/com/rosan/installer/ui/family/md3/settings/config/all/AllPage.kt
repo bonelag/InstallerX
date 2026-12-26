@@ -142,6 +142,14 @@ fun AllPage(
                         modifier = Modifier.padding(start = 12.dp),
                     )
                 },
+                actions = {
+                    IconButton(onClick = { navigator.push(Route.History) }) {
+                        Icon(
+                            imageVector = AppIcons.History,
+                            contentDescription = stringResource(R.string.history),
+                        )
+                    }
+                },
                 scrollBehavior = scrollBehavior,
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = backdrop.getMaterial3AppBarColor(),

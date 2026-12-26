@@ -42,8 +42,8 @@ import com.rosan.installer.R
 import com.rosan.installer.ui.core.effects.FloatingBottomBar
 import com.rosan.installer.ui.core.effects.FloatingBottomBarMode
 import com.rosan.installer.ui.core.icons.AppIcons
+import com.rosan.installer.ui.family.miuix.settings.apps.MiuixAppsPage
 import com.rosan.installer.ui.family.miuix.settings.config.all.MiuixAllPage
-import com.rosan.installer.ui.family.miuix.settings.history.MiuixHistoryPage
 import com.rosan.installer.ui.family.miuix.settings.home.MiuixHomePage
 import com.rosan.installer.ui.family.miuix.settings.preferred.MiuixPreferredPage
 import com.rosan.installer.ui.miuix.widgets.MiuixGlassNavigationAction
@@ -106,7 +106,7 @@ private fun SettingsFloatingBottomBar(
                 onSelect = { mainPagerState.animateToPage(it) },
                 backdrop = glassBackdrop,
                 isDark = InstallerTheme.isDark,
-                trailingAction = if (mainPagerState.selectedPage == 1) {
+                trailingAction = if (mainPagerState.selectedPage == 2) {
                     {
                         MiuixGlassNavigationAction(
                             onClick = { navigator.push(Route.EditConfig(-1)) },
@@ -241,7 +241,7 @@ fun SettingsCompactLayout(
         snackbarHost = { SnackbarHost(state = snackbarHostState) },
         floatingActionButton = {
             AnimatedVisibility(
-                visible = !useOs4 && mainPagerState.selectedPage == 1,
+                visible = !useOs4 && mainPagerState.selectedPage == 2,
                 enter = scaleIn(),
                 exit = scaleOut(),
             ) {
@@ -398,7 +398,7 @@ private fun SettingsWideContent(
         snackbarHost = { SnackbarHost(state = snackbarHostState) },
         floatingActionButton = {
             AnimatedVisibility(
-                visible = !useOs4 && mainPagerState.selectedPage == 1,
+                visible = !useOs4 && mainPagerState.selectedPage == 2,
                 enter = scaleIn(),
                 exit = scaleOut(),
             ) {
@@ -474,10 +474,10 @@ private fun SettingsPagerContent(
                 configCount = configCount,
                 outerPadding = outerPadding,
                 snackbarHostState = snackbarHostState,
-                onNavigateToProfiles = { mainPagerState.animateToPage(1) },
+                onNavigateToProfiles = { mainPagerState.animateToPage(2) },
             )
 
-            1 -> MiuixAllPage(
+            1 -> MiuixAppsPage(
                 enableBlur = useBlur,
                 useOs4 = useOs4,
                 title = navigationItems[page].label,
@@ -485,11 +485,12 @@ private fun SettingsPagerContent(
                 snackbarHostState = snackbarHostState,
             )
 
-            2 -> MiuixHistoryPage(
+            2 -> MiuixAllPage(
                 enableBlur = useBlur,
                 useOs4 = useOs4,
                 title = navigationItems[page].label,
                 outerPadding = outerPadding,
+                snackbarHostState = snackbarHostState,
             )
 
             3 -> MiuixPreferredPage(

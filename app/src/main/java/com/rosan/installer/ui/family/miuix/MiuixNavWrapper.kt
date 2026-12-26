@@ -5,6 +5,7 @@ package com.rosan.installer.ui.family.miuix
 import android.os.Build
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.RoomPreferences
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.runtime.Composable
@@ -53,25 +54,25 @@ fun MiuixMainPageWrapper(uiState: ThemeState, sharedViewModel: SettingsSharedVie
     val configRepo = koinInject<ConfigRepository>()
     val configCountFlow = remember { configRepo.flowAll().map { it.size } }
     val configCount by configCountFlow.collectAsStateWithLifecycle(initialValue = 0)
+    val appsLabel = stringResource(R.string.apps)
     val homeLabel = stringResource(R.string.home)
     val homeIcon = ImageVector.vectorResource(R.drawable.ic_tile_icon)
     val configLabel = stringResource(R.string.config)
-    val historyLabel = stringResource(R.string.history)
     val preferredLabel = stringResource(R.string.preferred)
 
-    val navigationItems = remember(homeLabel, configLabel, historyLabel, preferredLabel) {
+    val navigationItems = remember(appsLabel, homeLabel, configLabel, preferredLabel) {
         listOf(
             NavigationItem(
                 label = homeLabel,
                 icon = homeIcon,
             ),
             NavigationItem(
-                label = configLabel,
-                icon = Icons.Rounded.RoomPreferences,
+                label = appsLabel,
+                icon = Icons.Rounded.Apps,
             ),
             NavigationItem(
-                label = historyLabel,
-                icon = AppIcons.History,
+                label = configLabel,
+                icon = Icons.Rounded.RoomPreferences,
             ),
             NavigationItem(
                 label = preferredLabel,

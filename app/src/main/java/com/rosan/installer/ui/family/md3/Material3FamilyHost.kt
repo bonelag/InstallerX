@@ -2,14 +2,19 @@
 // Copyright (C) 2026 InstallerX Revived contributors
 package com.rosan.installer.ui.family.md3
 
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.rosan.installer.R
 import com.rosan.installer.domain.session.repository.InstallerSessionRepository
 import com.rosan.installer.domain.settings.model.preferences.ThemeState
 import com.rosan.installer.ui.family.UiFamilyHost
 import com.rosan.installer.ui.family.UiFamilyPageTheme
 import com.rosan.installer.ui.family.md3.settings.config.apply.ApplyPage
 import com.rosan.installer.ui.family.md3.settings.config.edit.EditPage
+import com.rosan.installer.ui.family.md3.settings.history.HistoryPage
 import com.rosan.installer.ui.family.md3.settings.home.installer.DefaultInstallerPage
 import com.rosan.installer.ui.family.md3.settings.home.priv.PrivPage
 import com.rosan.installer.ui.family.md3.settings.preferred.about.AboutPage
@@ -24,6 +29,7 @@ import com.rosan.installer.ui.family.md3.settings.preferred.theme.ThemeSettingsP
 import com.rosan.installer.ui.family.md3.settings.preferred.uninstaller.UninstallerGlobalSettingsPage
 import com.rosan.installer.ui.feature.settings.SettingsSharedViewModel
 import com.rosan.installer.ui.md3.theme.Material3InstallerTheme
+import com.rosan.installer.ui.navigation.LocalNavigator
 import com.rosan.installer.ui.navigation.Route
 import com.rosan.installer.ui.theme.InstallerTheme
 
@@ -47,8 +53,15 @@ internal object Material3FamilyHost : UiFamilyHost {
     @Composable
     override fun RouteContent(route: Route, uiState: ThemeState, sharedViewModel: SettingsSharedViewModel) {
         val useBlur = uiState.useBlur
+        val navigator = LocalNavigator.current
         when (route) {
             Route.Main -> Material3MainPageWrapper(uiState, sharedViewModel)
+            Route.History -> HistoryPage(
+                useBlur = useBlur,
+                title = stringResource(R.string.history),
+                outerPadding = PaddingValues(0.dp),
+                onBack = { navigator.pop() },
+            )
             is Route.EditConfig -> EditPage(id = route.id.takeIf { it != -1L }, useBlur = useBlur)
             is Route.ApplyConfig -> ApplyPage(route.id, useBlur)
             Route.About -> AboutPage(useBlur)

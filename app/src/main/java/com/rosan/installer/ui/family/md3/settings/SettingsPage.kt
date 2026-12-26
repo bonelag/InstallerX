@@ -57,8 +57,8 @@ import com.rosan.installer.ui.core.effects.FloatingBottomBar
 import com.rosan.installer.ui.core.effects.FloatingBottomBarMode
 import com.rosan.installer.ui.core.icons.AppIcons
 import com.rosan.installer.ui.family.md3.NavigationTab
+import com.rosan.installer.ui.family.md3.settings.apps.AppsPage
 import com.rosan.installer.ui.family.md3.settings.config.all.AllPage
-import com.rosan.installer.ui.family.md3.settings.history.HistoryPage
 import com.rosan.installer.ui.family.md3.settings.home.HomePage
 import com.rosan.installer.ui.family.md3.settings.preferred.PreferredPage
 import com.rosan.installer.ui.md3.theme.installerMaterial3BlurEffect
@@ -221,7 +221,7 @@ private fun Material3FloatingBottomBar(
             mode = if (backdrop != null) FloatingBottomBarMode.Blur else FloatingBottomBarMode.None,
             colors = material3FloatingBottomBarColors(),
             iconContent = { tab, index, contentColor ->
-                val showBadge = index == 1 && configCount > 1
+                val showBadge = index == 2 && configCount > 1
 
                 BadgedBox(
                     badge = {
@@ -275,16 +275,16 @@ private fun Material3SettingsPagerContent(
                 title = tabs[page].label,
                 outerPadding = outerPadding,
                 configCount = configCount,
-                onNavigateToProfiles = { mainPagerState.animateToPage(1) },
+                onNavigateToProfiles = { mainPagerState.animateToPage(2) },
             )
 
-            1 -> AllPage(
+            1 -> AppsPage(
                 useBlur = useBlur,
                 title = tabs[page].label,
                 outerPadding = outerPadding,
             )
 
-            2 -> HistoryPage(
+            2 -> AllPage(
                 useBlur = useBlur,
                 title = tabs[page].label,
                 outerPadding = outerPadding,
@@ -325,7 +325,7 @@ private fun RowNavigation(
                 onClick = { onPageChanged(index) },
                 iconPosition = if (isMedium) NavigationItemIconPosition.Start else NavigationItemIconPosition.Top,
                 icon = {
-                    val showBadge = index == 1 && configCount > 1
+                    val showBadge = index == 2 && configCount > 1
 
                     BadgedBox(
                         badge = {

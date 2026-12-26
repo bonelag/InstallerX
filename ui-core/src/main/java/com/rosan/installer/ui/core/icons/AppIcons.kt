@@ -23,6 +23,7 @@ import androidx.compose.material.icons.twotone.Add
 import androidx.compose.material.icons.twotone.AdminPanelSettings
 import androidx.compose.material.icons.twotone.Android
 import androidx.compose.material.icons.twotone.Animation
+import androidx.compose.material.icons.twotone.Apps
 import androidx.compose.material.icons.twotone.ArrowDropDown
 import androidx.compose.material.icons.twotone.ArrowUpward
 import androidx.compose.material.icons.twotone.AutoAwesome
@@ -137,6 +138,7 @@ object AppIcons {
     val Blur = Icons.TwoTone.BlurOn
 
     // --- Navigation icons set ---
+    val Apps = Icons.TwoTone.Apps
     val RoomPreferences = Icons.TwoTone.RoomPreferences
     val SettingsSuggest = Icons.TwoTone.SettingsSuggest
     val ArrowBack = Icons.AutoMirrored.Rounded.ArrowBack

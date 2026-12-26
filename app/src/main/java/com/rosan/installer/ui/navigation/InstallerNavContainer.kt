@@ -90,6 +90,11 @@ internal fun InstallerNavContainer(uiState: ThemeState, backdropColor: Color, pa
                     host.RouteContent(key, uiState, sharedViewModel)
                 }
             }
+            entry<Route.History>(swipeDismiss = swipeBackDirection) { key ->
+                InstallerNavEntry(pageTheme, interceptPredictiveBack, uiState.useBlur, onBack) {
+                    host.RouteContent(key, uiState, sharedViewModel)
+                }
+            }
             entry<Route.EditConfig>(swipeDismiss = NavSwipeDirection.None) { key ->
                 InstallerNavEntry(pageTheme, interceptPredictiveBack, uiState.useBlur, onBack, hostGlassDropdowns = true) {
                     host.RouteContent(key, uiState, sharedViewModel)

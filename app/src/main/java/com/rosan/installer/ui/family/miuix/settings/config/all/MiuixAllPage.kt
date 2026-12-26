@@ -35,7 +35,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rosan.installer.R
 import com.rosan.installer.domain.settings.model.config.ConfigModel
+import com.rosan.installer.ui.core.icons.AppIcons
 import com.rosan.installer.ui.family.miuix.widgets.InstallerMiuixTopAppBar
+import com.rosan.installer.ui.family.miuix.widgets.InstallerMiuixTopBarIconButton
 import com.rosan.installer.ui.family.miuix.widgets.MiuixScopeTipCard
 import com.rosan.installer.ui.family.miuix.widgets.installerMiuixTopBarScroll
 import com.rosan.installer.ui.feature.common.AllViewEventCollector
@@ -45,6 +47,7 @@ import com.rosan.installer.ui.feature.settings.config.all.AllViewState
 import com.rosan.installer.ui.miuix.theme.rememberMiuixBlurBackdrop
 import com.rosan.installer.ui.miuix.widgets.MiuixBadge
 import com.rosan.installer.ui.navigation.LocalNavigator
+import com.rosan.installer.ui.navigation.Route
 import org.koin.androidx.compose.koinViewModel
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
@@ -104,6 +107,25 @@ fun MiuixAllPage(
                 backdrop = topBarBackdrop,
                 isContentScrolled = isContentScrolled,
                 title = title,
+                actions = {
+                    if (useOs4) {
+                        InstallerMiuixTopBarIconButton(onClick = { navigator.push(Route.History) }) {
+                            Icon(
+                                imageVector = AppIcons.History,
+                                contentDescription = stringResource(R.string.history),
+                                modifier = Modifier.size(24.dp),
+                                tint = MiuixTheme.colorScheme.onSurface,
+                            )
+                        }
+                    } else {
+                        IconButton(onClick = { navigator.push(Route.History) }) {
+                            Icon(
+                                imageVector = AppIcons.History,
+                                contentDescription = stringResource(R.string.history),
+                            )
+                        }
+                    }
+                },
                 scrollBehavior = scrollBehavior,
             )
         },

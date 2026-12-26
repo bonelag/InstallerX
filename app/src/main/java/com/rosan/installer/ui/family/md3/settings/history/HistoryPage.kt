@@ -71,6 +71,7 @@ import com.rosan.installer.ui.core.theme.bottomShape
 import com.rosan.installer.ui.core.theme.middleShape
 import com.rosan.installer.ui.core.theme.singleShape
 import com.rosan.installer.ui.core.theme.topShape
+import com.rosan.installer.ui.family.md3.widget.setting.AppExpressiveBackButton
 import com.rosan.installer.ui.feature.settings.history.HistoryBadgeType
 import com.rosan.installer.ui.feature.settings.history.HistoryViewAction
 import com.rosan.installer.ui.feature.settings.history.HistoryViewModel
@@ -97,6 +98,7 @@ fun HistoryPage(
     viewModel: HistoryViewModel = koinViewModel(),
     title: String,
     outerPadding: PaddingValues = PaddingValues(0.dp),
+    onBack: (() -> Unit)? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
 
@@ -106,6 +108,7 @@ fun HistoryPage(
         title = title,
         outerPadding = outerPadding,
         onAction = viewModel::dispatch,
+        onBack = onBack,
     )
 }
 
@@ -117,6 +120,7 @@ private fun HistoryPageContent(
     title: String,
     outerPadding: PaddingValues,
     onAction: (HistoryViewAction) -> Unit,
+    onBack: (() -> Unit)? = null,
 ) {
     val topAppBarState = rememberTopAppBarState()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(topAppBarState)
@@ -144,6 +148,11 @@ private fun HistoryPageContent(
                         text = title,
                         modifier = Modifier.padding(start = 12.dp),
                     )
+                },
+                navigationIcon = {
+                    if (onBack != null) {
+                        AppExpressiveBackButton(onClick = onBack)
+                    }
                 },
                 actions = {
                     IconButton(
@@ -257,7 +266,8 @@ private fun HistoryPageContent(
                         end = paddingValues.calculateEndPadding(layoutDirection) + outerPadding.calculateEndPadding(
                             layoutDirection,
                         ) + 16.dp,
-                        bottom = outerPadding.calculateBottomPadding() + 16.dp,
+                        bottom = outerPadding.calculateBottomPadding() +
+                            paddingValues.calculateBottomPadding() + 16.dp,
                     ),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {

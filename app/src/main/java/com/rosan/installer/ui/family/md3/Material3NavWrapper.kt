@@ -40,25 +40,25 @@ fun Material3MainPageWrapper(uiState: ThemeState, sharedViewModel: SettingsShare
     val configRepo = koinInject<ConfigRepository>()
     val configCountFlow = remember { configRepo.flowAll().map { it.size } }
     val configCount by configCountFlow.collectAsStateWithLifecycle(initialValue = 0)
+    val appsLabel = stringResource(R.string.apps)
     val homeLabel = stringResource(id = R.string.home)
     val homeIcon = ImageVector.vectorResource(R.drawable.ic_tile_icon)
     val configLabel = stringResource(R.string.config)
-    val historyLabel = stringResource(R.string.history)
     val preferredLabel = stringResource(R.string.preferred)
 
-    val tabs = remember(homeLabel, configLabel, historyLabel, preferredLabel) {
+    val tabs = remember(appsLabel, homeLabel, configLabel, preferredLabel) {
         listOf(
             NavigationTab(
                 icon = homeIcon,
                 label = homeLabel,
             ),
             NavigationTab(
-                icon = AppIcons.RoomPreferences,
-                label = configLabel,
+                icon = AppIcons.Apps,
+                label = appsLabel,
             ),
             NavigationTab(
-                icon = AppIcons.History,
-                label = historyLabel,
+                icon = AppIcons.RoomPreferences,
+                label = configLabel,
             ),
             NavigationTab(
                 icon = AppIcons.SettingsSuggest,
