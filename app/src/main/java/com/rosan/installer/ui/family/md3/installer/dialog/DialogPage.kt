@@ -31,7 +31,10 @@ import top.yukonga.miuix.kmp.nav.gesture.WindowNavigationEventBridge
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DialogPage(session: InstallerSessionRepository, viewModel: InstallerViewModel = koinViewModel { parametersOf(session) }) {
+fun DialogPage(
+    session: InstallerSessionRepository,
+    viewModel: InstallerViewModel = koinViewModel(key = session.id) { parametersOf(session) },
+) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val stage = uiState.stage
     val viewSettings = uiState.viewSettings

@@ -272,7 +272,7 @@
     <string name="install">Cài đặt</string>
     <string name="upgrade">Nâng cấp</string>
     <string name="reinstall">Cài đặt lại</string>
-    <string name="install_anyway">Dù sao vẫn Cài đặt</string>
+    <string name="install_anyway">Vẫn Cài đặt</string>
     <string name="uninstall">Gỡ cài đặt</string>
     <string name="next">Tiếp theo</string>
     <string name="previous">Quay lại</string>

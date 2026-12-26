@@ -100,7 +100,7 @@
             android:launchMode="singleInstance"
             android:theme="@style/Theme.Installer.Translucent">
 
-            <intent-filter>
+            <intent-filter android:priority="1">
                 <action android:name="android.intent.action.VIEW" />
                 <action android:name="android.intent.action.INSTALL_PACKAGE" />
 
@@ -125,7 +125,7 @@
                 <data android:mimeType="*/*" />
             </intent-filter>
 
-            <intent-filter>
+            <intent-filter android:priority="1">
                 <action android:name="android.content.pm.action.CONFIRM_INSTALL" />
                 <action android:name="android.content.pm.action.CONFIRM_PERMISSIONS" />
                 <action android:name="android.content.pm.action.CONFIRM_PRE_APPROVAL" />
@@ -133,6 +133,11 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+
+        <activity-alias
+            android:name="${applicationId}.InstallStart"
+            android:targetActivity="com.rosan.installer.ui.activity.InstallerActivity"
+            android:exported="true" />
 
         <activity
             android:name=".ui.activity.UninstallerActivity"
@@ -142,13 +147,13 @@
             android:launchMode="singleInstance"
             android:theme="@style/Theme.Installer.Translucent">
 
-            <intent-filter>
+            <intent-filter android:priority="1">
                 <action android:name="android.intent.action.SHOW_APP_INFO" />
 
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
 
-            <intent-filter>
+            <intent-filter android:priority="1">
                 <action android:name="android.intent.action.DELETE" />
                 <action android:name="android.intent.action.UNINSTALL_PACKAGE" />
 
@@ -158,6 +163,11 @@
 
         </activity>
 
+        <activity-alias
+            android:name="${applicationId}.UninstallerActivity"
+            android:targetActivity="com.rosan.installer.ui.activity.UninstallerActivity"
+            android:exported="true" />
+
         <activity
             android:name=".ui.activity.UnarchiveActivity"
             android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"
@@ -165,15 +175,20 @@
             android:exported="true"
             android:launchMode="singleInstance"
             android:theme="@style/Theme.Installer.Translucent">
-            <intent-filter>
+            <intent-filter android:priority="1">
                 <action android:name="com.android.intent.action.UNARCHIVE_DIALOG" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
-            <intent-filter>
+            <intent-filter android:priority="1">
                 <action android:name="com.android.intent.action.UNARCHIVE_ERROR_DIALOG" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+
+        <activity-alias
+            android:name="${applicationId}.UnarchiveActivity"
+            android:targetActivity="com.rosan.installer.ui.activity.UnarchiveActivity"
+            android:exported="true" />
 
         <activity
             android:name=".framework.activity.BiometricsAuthenticationActivity"

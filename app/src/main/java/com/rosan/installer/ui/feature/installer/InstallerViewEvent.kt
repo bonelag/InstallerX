@@ -3,6 +3,7 @@
 package com.rosan.installer.ui.feature.installer
 
 import androidx.annotation.StringRes
+import com.rosan.installer.domain.engine.model.source.DataEntity
 
 sealed interface InstallerViewEvent {
     /**
@@ -21,9 +22,14 @@ sealed interface InstallerViewEvent {
     data class ShowErrorToast(val error: Throwable) : InstallerViewEvent
 
     /**
-     * Share a file using its original content URI.
+     * Share a file using a FileProvider URI or resolved source data.
      */
-    data class ShareFile(val uriString: String, val mimeType: String) : InstallerViewEvent
+    data class ShareFile(
+        val uriString: String?,
+        val mimeType: String,
+        val fileName: String,
+        val sourceData: DataEntity,
+    ) : InstallerViewEvent
 
     /**
      * Open Android settings for allowing the active install source.

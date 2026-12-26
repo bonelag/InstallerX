@@ -91,8 +91,9 @@ class InstallerActivity :
     private val selfUpdateRecoveryManager: SelfUpdateRecoveryManager by inject()
     private lateinit var permissionRequester: PermissionRequester
 
-    // Flag to track if the activity is stopped due to a permission request
+    // Flag to track if the activity is stopped due to a permission request or share sheet
     private var isRequestingPermission = false
+    private var isSharingFile = false
     private var unknownSourceSettingsLaunchedForFailure = false
     private var pendingUnknownSourcePackageName: String? = null
 
@@ -349,12 +350,32 @@ class InstallerActivity :
             }
 
             // Proceed with normal intent resolution for standard APK installations.
+            val incomingSessionId = intent.getStringExtra(KEY_INSTALLER_ID)
+            val previousSession = this.session
             this.intent = intent
             updateReturnResultStateFromIntent(intent)
             restoreInstaller()
-            Timber.d("onNewIntent: Dispatching resolveInstall")
-            session?.resolveInstall(this)
+            if (previousSession != null && previousSession.id != this.session?.id) {
+                Timber.d("onNewIntent: Closing superseded session [id=${previousSession.id}].")
+                previousSession.close()
+            }
+            val restoredProgress = (this.session?.progress as? kotlinx.coroutines.flow.StateFlow<*>)?.value
+            if (incomingSessionId == null || restoredProgress is ProgressEntity.Ready) {
+                Timber.d("onNewIntent: Dispatching resolveInstall")
+                session?.resolveInstall(this)
+            } else {
+                Timber.d("onNewIntent: Restored existing session [id=$incomingSessionId], skipping resolveInstall.")
+            }
         }
+    }
+
+    fun suppressNextStopBackgroundForShare() {
+        isSharingFile = true
+    }
+
+    override fun onResume() {
+        super.onResume()
+        isSharingFile = false
     }
 
     override fun onStop() {
@@ -376,7 +397,7 @@ class InstallerActivity :
             return
         }
         // Only strictly interpret as user leaving when not finishing and not changing configurations (e.g., rotation)
-        if (!isFinishing && !isChangingConfigurations && !isRequestingPermission) {
+        if (!isFinishing && !isChangingConfigurations && !isRequestingPermission && !isSharingFile) {
             session?.let { session ->
                 if (session.closeRequested.value) {
                     Timber.d("onStop: Close already requested. Ignoring background trigger.")
@@ -434,6 +455,9 @@ class InstallerActivity :
         } else if (isRequestingPermission) {
             Timber.d("onStop: Ignored background trigger due to active permission request.")
             isRequestingPermission = false
+        } else if (isSharingFile) {
+            Timber.d("onStop: Ignored background trigger due to active file share.")
+            isSharingFile = false
         }
     }
 
@@ -525,6 +549,10 @@ class InstallerActivity :
     }
 
     private fun incomingInstallPolicy(newIntent: Intent): IncomingInstallPolicy {
+        if (newIntent.getStringExtra(KEY_INSTALLER_ID) != null) {
+            return IncomingInstallPolicy.HandleNow
+        }
+
         if (session == null || !latestProgress.isActiveInstallProgress()) {
             return IncomingInstallPolicy.HandleNow
         }
@@ -560,21 +588,12 @@ class InstallerActivity :
         return true
     }
 
-    private fun ProgressEntity.isActiveInstallProgress(): Boolean = this is ProgressEntity.InstallResolving ||
-        this is ProgressEntity.InstallResolvedFailed ||
-        this is ProgressEntity.InstallResolveSuccess ||
-        this is ProgressEntity.InstallPreparing ||
-        this is ProgressEntity.InstallAnalysing ||
-        this is ProgressEntity.InstallAnalysedFailed ||
-        this is ProgressEntity.InstallAnalysedUnsupported ||
-        this is ProgressEntity.InstallAnalysedSuccess ||
+    private fun ProgressEntity.isActiveInstallProgress(): Boolean =
         this is ProgressEntity.InstallConfirming ||
-        this is ProgressEntity.InstallWaitingUnknownSource ||
-        this is ProgressEntity.Installing ||
-        this is ProgressEntity.InstallCompleted ||
-        this is ProgressEntity.InstallFailed ||
-        this is ProgressEntity.InstallSuccess ||
-        this is ProgressEntity.InstallingModule
+            this is ProgressEntity.Installing ||
+            this is ProgressEntity.InstallingModule ||
+            this is ProgressEntity.Uninstalling ||
+            this is ProgressEntity.Unarchiving
 
     private fun resolveConfirm(intent: Intent, callerUid: Int) {
         val sessionId = intent.getIntExtra(

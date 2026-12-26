@@ -93,11 +93,11 @@ import top.yukonga.miuix.kmp.window.WindowListPopup
 @Composable
 fun MiuixInstallerPage(
     session: InstallerSessionRepository,
-    viewModel: InstallerViewModel = koinViewModel { parametersOf(session) },
+    viewModel: InstallerViewModel = koinViewModel(key = session.id) { parametersOf(session) },
 ) {
     val context = LocalContext.current
-    val showBottomSheet = remember { mutableStateOf(true) }
-    val pendingDismissAction = remember { mutableStateOf<(() -> Unit)?>(null) }
+    val showBottomSheet = remember(session.id) { mutableStateOf(true) }
+    val pendingDismissAction = remember(session.id) { mutableStateOf<(() -> Unit)?>(null) }
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val stage = uiState.stage
@@ -223,6 +223,7 @@ fun MiuixInstallerPage(
     }
 
     val closeSheet: () -> Unit = {
+        viewModel.dispatch(InstallerViewAction.PrepareClose)
         dismissSheet {
             viewModel.dispatch(InstallerViewAction.Close)
         }
@@ -274,6 +275,7 @@ fun MiuixInstallerPage(
                                 icon = AppMiuixIcons.Close,
                                 iconTint = MiuixTheme.colorScheme.onSurface,
                                 onClick = {
+                                    viewModel.dispatch(InstallerViewAction.PrepareClose)
                                     dismissSheet {
                                         viewModel.dispatch(InstallerViewAction.Cancel)
                                     }
@@ -338,9 +340,7 @@ fun MiuixInstallerPage(
                                 iconTint = MiuixTheme.colorScheme.onSurface,
                                 onClick = {
                                     if (uiState.isDismissible) {
-                                        dismissSheet {
-                                            viewModel.dispatch(InstallerViewAction.Close)
-                                        }
+                                        closeSheet()
                                     }
                                 },
                             )
@@ -358,9 +358,7 @@ fun MiuixInstallerPage(
                                     } else if (preparedFromTypeChoice) {
                                         backToTypeChoice()
                                     } else {
-                                        dismissSheet {
-                                            viewModel.dispatch(InstallerViewAction.Close)
-                                        }
+                                        closeSheet()
                                     }
                                 },
                             )
@@ -446,25 +444,27 @@ fun MiuixInstallerPage(
                             return@WindowBottomSheet
                         }
 
+                        val disableNotif = settings.disableNotificationOnDismiss
+                        val isModule = stage is InstallerStage.InstallingModule
+                        val isTerminalOrFailed =
+                            stage is InstallerStage.ResolveFailed || stage is InstallerStage.AnalyseFailed ||
+                                stage is InstallerStage.InstallFailed || stage is InstallerStage.InstallSuccess ||
+                                stage is InstallerStage.InstallCompleted
+                        val isUninstall =
+                            stage is InstallerStage.UninstallReady || stage is InstallerStage.UninstallResolveFailed ||
+                                stage is InstallerStage.UninstallSuccess || stage is InstallerStage.UninstallFailed
+                        val isUnarchive =
+                            stage is InstallerStage.UnarchiveReady || stage is InstallerStage.UnarchiveError ||
+                                stage is InstallerStage.UnarchiveFailed
+
+                        val shouldClose = isModule || disableNotif || isTerminalOrFailed || isUninstall || isUnarchive
+                        if (shouldClose) {
+                            viewModel.dispatch(InstallerViewAction.PrepareClose)
+                        }
                         dismissSheet {
-                            val disableNotif = settings.disableNotificationOnDismiss
-                            val isModule = stage is InstallerStage.InstallingModule
-                            val isUninstall =
-                                stage is InstallerStage.UninstallReady || stage is InstallerStage.UninstallResolveFailed ||
-                                    stage is InstallerStage.UninstallSuccess || stage is InstallerStage.UninstallFailed
-                            val isUnarchive =
-                                stage is InstallerStage.UnarchiveReady || stage is InstallerStage.UnarchiveError ||
-                                    stage is InstallerStage.UnarchiveFailed
-
-                            // 1. If it's a module install, OR uninstall OR the "disable notification" setting is on -> Close
-                            // 2. Otherwise (including Preparing, Standard APK install) -> Background
-                            val action = if (isModule || disableNotif || isUninstall || isUnarchive) {
-                                InstallerViewAction.Close
-                            } else {
-                                InstallerViewAction.Background
-                            }
-
-                            viewModel.dispatch(action)
+                            viewModel.dispatch(
+                                if (shouldClose) InstallerViewAction.Close else InstallerViewAction.Background,
+                            )
                         }
                     }
                 },

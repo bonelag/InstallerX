@@ -311,15 +311,16 @@ class ModernNotificationBuilder(
         return baseBuilder
     }
 
-    private fun onResolvedFailed(builder: NotificationCompat.Builder): NotificationCompat.Builder = builder.setContentText(session.error.getErrorMessage(context)).setOnlyAlertOnce(false).setSilent(false)
-        .addAction(0, context.getString(R.string.cancel), helper.finishIntent)
+    private fun onResolvedFailed(builder: NotificationCompat.Builder): NotificationCompat.Builder =
+        builder.setContentText(session.error.getErrorMessage(context)).setOngoing(false).setOnlyAlertOnce(false).setSilent(false)
+            .addAction(0, context.getString(R.string.cancel), helper.finishIntent)
 
     private suspend fun onAnalysedSuccess(
         builder: NotificationCompat.Builder,
         preferSystemIcon: Boolean,
         isSameState: Boolean,
     ): NotificationCompat.Builder {
-        builder.setOnlyAlertOnce(isSameState).setSilent(false)
+        builder.setOngoing(false).setOnlyAlertOnce(isSameState).setSilent(false)
         val allEntities = session.analysisResults.flatMap { it.appEntities }
         val hasComplexType = allEntities.any {
             it.app.sourceType == DataType.MIXED_MODULE_APK ||
@@ -342,8 +343,9 @@ class ModernNotificationBuilder(
         return builder
     }
 
-    private fun onAnalysedFailed(builder: NotificationCompat.Builder): NotificationCompat.Builder = builder.setContentText(session.error.getErrorMessage(context)).setOnlyAlertOnce(false).setSilent(false)
-        .addAction(0, context.getString(R.string.cancel), helper.finishIntent)
+    private fun onAnalysedFailed(builder: NotificationCompat.Builder): NotificationCompat.Builder =
+        builder.setContentText(session.error.getErrorMessage(context)).setOngoing(false).setOnlyAlertOnce(false).setSilent(false)
+            .addAction(0, context.getString(R.string.cancel), helper.finishIntent)
 
     private suspend fun onInstalling(
         builder: NotificationCompat.Builder,
@@ -366,6 +368,7 @@ class ModernNotificationBuilder(
         builder: NotificationCompat.Builder,
         preferSystemIcon: Boolean,
     ): NotificationCompat.Builder = builder.setContentText(helper.unknownSourceDescription())
+        .setOngoing(false)
         .setOnlyAlertOnce(false)
         .setSilent(false)
         .setLargeIcon(helper.getLargeIconBitmap(preferSystemIcon))
@@ -377,6 +380,7 @@ class ModernNotificationBuilder(
         preferSystemIcon: Boolean,
     ): NotificationCompat.Builder {
         builder.setContentText(context.getString(R.string.installer_install_success))
+            .setOngoing(false)
             .setOnlyAlertOnce(false).setSilent(false).setLargeIcon(helper.getLargeIconBitmap(preferSystemIcon))
         val openIntent = helper.getLaunchPendingIntent(
             session.analysisResults.flatMap {
@@ -389,12 +393,15 @@ class ModernNotificationBuilder(
     }
 
     private fun onInstallCompleted(builder: NotificationCompat.Builder): NotificationCompat.Builder = builder.setContentText(context.getString(R.string.installer_install_complete))
+        .setOngoing(false)
         .setOnlyAlertOnce(false).setSilent(false).addAction(0, context.getString(R.string.finish), helper.finishIntent)
 
     private suspend fun onInstallFailed(
         builder: NotificationCompat.Builder,
         preferSystemIcon: Boolean,
-    ): NotificationCompat.Builder = builder.setContentText(session.error.getErrorMessage(context)).setOnlyAlertOnce(false).setSilent(false)
+    ): NotificationCompat.Builder = builder.setContentText(session.error.getErrorMessage(context))
+        .setOngoing(false)
+        .setOnlyAlertOnce(false).setSilent(false)
         .setLargeIcon(helper.getLargeIconBitmap(preferSystemIcon))
         .addAction(0, context.getString(R.string.retry), helper.installIntent)
         .addAction(0, context.getString(R.string.cancel), helper.finishIntent)

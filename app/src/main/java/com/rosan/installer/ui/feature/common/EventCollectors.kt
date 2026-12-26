@@ -2,13 +2,23 @@
 // Copyright (C) 2025-2026 InstallerX Revived contributors
 package com.rosan.installer.ui.feature.common
 
+import android.app.Activity
+import android.content.ClipData
+import android.content.ComponentName
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.core.content.FileProvider
 import androidx.core.net.toUri
+import com.rosan.installer.BuildConfig
 import com.rosan.installer.R
+import com.rosan.installer.domain.engine.model.source.DataEntity
 import com.rosan.installer.ui.activity.InstallerActivity
 import com.rosan.installer.ui.feature.installer.InstallerViewEvent
 import com.rosan.installer.ui.feature.installer.InstallerViewModel
@@ -21,6 +31,9 @@ import com.rosan.installer.ui.navigation.Navigator
 import com.rosan.installer.ui.navigation.Route
 import com.rosan.installer.util.getErrorMessage
 import com.rosan.installer.util.toast
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import timber.log.Timber
 
 @Composable
@@ -96,19 +109,38 @@ fun InstallerEventCollector(viewModel: InstallerViewModel) {
 
                 is InstallerViewEvent.ShareFile -> {
                     try {
-                        // Parse the original URI string back into an android.net.Uri
-                        val uri = event.uriString.toUri()
+                        val shareUri = resolveShareableUri(context, event)
+                        if (shareUri == null) {
+                            context.toast("Failed to share file")
+                            return@collect
+                        }
 
-                        // Directly use the URI in the intent
+                        val activity = context.findActivity()
+                        (activity as? InstallerActivity)?.suppressNextStopBackgroundForShare()
+
                         val shareIntent = Intent(Intent.ACTION_SEND).apply {
                             type = event.mimeType
-                            putExtra(Intent.EXTRA_STREAM, uri)
-                            // Grant read permission so the receiving app can access the URI
+                            putExtra(Intent.EXTRA_STREAM, shareUri)
+                            clipData = ClipData.newRawUri(null, shareUri)
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }
 
-                        val chooser = Intent.createChooser(shareIntent, null)
-                        chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        val chooser = Intent.createChooser(shareIntent, null).apply {
+                            clipData = ClipData.newRawUri(null, shareUri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                                putExtra(
+                                    Intent.EXTRA_EXCLUDE_COMPONENTS,
+                                    arrayOf(
+                                        ComponentName(context, InstallerActivity::class.java),
+                                        ComponentName(context, "${context.packageName}.InstallStart"),
+                                    ),
+                                )
+                            }
+                            if (activity == null) {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                        }
 
                         context.startActivity(chooser)
                     } catch (e: Exception) {
@@ -118,9 +150,74 @@ fun InstallerEventCollector(viewModel: InstallerViewModel) {
                 }
 
                 is InstallerViewEvent.RequestUnknownSourcePermission -> {
-                    (context as? InstallerActivity)?.launchUnknownSourceSettingsForCurrentSession()
+                    (context.findActivity() as? InstallerActivity ?: context as? InstallerActivity)
+                        ?.launchUnknownSourceSettingsForCurrentSession()
                 }
             }
         }
     }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
+private fun unwrapShareContainer(data: DataEntity): DataEntity = when (data) {
+    is DataEntity.ZipFileEntity -> unwrapShareContainer(data.parent)
+    is DataEntity.SeekableZipEntryEntity -> unwrapShareContainer(data.parent)
+    is DataEntity.ZipInputStreamEntity -> unwrapShareContainer(data.parent)
+    is DataEntity.DeferredFileMaterializationEntity -> data.file
+    else -> data
+}
+
+private suspend fun resolveShareableUri(context: Context, event: InstallerViewEvent.ShareFile): Uri? = withContext(Dispatchers.IO) {
+    val authority = "${BuildConfig.APPLICATION_ID}.fileprovider"
+    val container = unwrapShareContainer(event.sourceData)
+
+    if (container is DataEntity.FileEntity && container !is DataEntity.FileDescriptorEntity) {
+        val directFile = File(container.path)
+        if (directFile.exists() && directFile.isFile && directFile.canRead() && !directFile.path.startsWith("/proc/")) {
+            val providerUri = runCatching { FileProvider.getUriForFile(context, authority, directFile) }.getOrNull()
+            if (providerUri != null) return@withContext providerUri
+        }
+    }
+
+    val shareDir = File(context.cacheDir, "share").apply { mkdirs() }
+    shareDir.listFiles()?.forEach { file ->
+        if (file.isFile) runCatching { file.delete() }
+    }
+
+    val defaultName = if (event.mimeType == "application/zip") "package.zip" else "package.apk"
+    val safeName = event.fileName
+        .substringAfterLast('/')
+        .substringAfterLast('\\')
+        .replace(Regex("[^a-zA-Z0-9._-]"), "_")
+        .ifBlank { defaultName }
+
+    val stagedFile = File(shareDir, safeName)
+    val copied = runCatching {
+        val inputStream = runCatching { container.getInputStream() }.getOrNull()
+            ?: event.uriString?.toUri()?.let { context.contentResolver.openInputStream(it) }
+            ?: return@runCatching false
+
+        inputStream.use { input ->
+            stagedFile.outputStream().use { output ->
+                input.copyTo(output)
+            }
+        }
+        stagedFile.exists() && stagedFile.length() > 0L
+    }.getOrDefault(false)
+
+    if (copied) {
+        return@withContext runCatching { FileProvider.getUriForFile(context, authority, stagedFile) }.getOrNull()
+    }
+    runCatching { stagedFile.delete() }
+
+    val fallbackUri = event.uriString?.toUri()
+    if (fallbackUri != null && (fallbackUri.scheme == "file" || fallbackUri.authority == authority)) {
+        return@withContext fallbackUri
+    }
+    null
 }

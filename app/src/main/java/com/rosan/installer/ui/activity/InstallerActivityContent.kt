@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -41,7 +42,9 @@ fun InstallerActivityContent(session: InstallerSessionRepository, themeStateProv
         seedColor = androidx.compose.ui.graphics.Color(uiState.seedColor),
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            uiState.uiFamily.host().InstallerPage(session)
+            key(session.id) {
+                uiState.uiFamily.host().InstallerPage(session)
+            }
         }
     }
 }

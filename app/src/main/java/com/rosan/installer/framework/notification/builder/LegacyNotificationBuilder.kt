@@ -96,10 +96,35 @@ class LegacyNotificationBuilder(
                 icon,
             ).setContentIntent(contentIntent).setDeleteIntent(helper.finishIntent).setOnlyAlertOnce(true).setOngoing(true)
 
-        if (progress is ProgressEntity.InstallSuccess || progress is ProgressEntity.InstallFailed ||
-            progress is ProgressEntity.InstallCompleted
+        if (progress is ProgressEntity.InstallAnalysedSuccess ||
+            progress is ProgressEntity.InstallResolvedFailed ||
+            progress is ProgressEntity.InstallAnalysedFailed ||
+            progress is ProgressEntity.InstallAnalysedUnsupported ||
+            progress is ProgressEntity.InstallWaitingUnknownSource ||
+            progress is ProgressEntity.InstallSuccess ||
+            progress is ProgressEntity.InstallFailed ||
+            progress is ProgressEntity.InstallCompleted ||
+            progress is ProgressEntity.UninstallReady ||
+            progress is ProgressEntity.UninstallResolveFailed ||
+            progress is ProgressEntity.UninstallSuccess ||
+            progress is ProgressEntity.UninstallFailed ||
+            progress is ProgressEntity.UnarchiveReady ||
+            progress is ProgressEntity.UnarchiveErrorReady ||
+            progress is ProgressEntity.UnarchiveFailed
         ) {
-            builder.setOngoing(false).setOnlyAlertOnce(false)
+            builder.setOngoing(false)
+        }
+
+        if (progress is ProgressEntity.InstallSuccess ||
+            progress is ProgressEntity.InstallFailed ||
+            progress is ProgressEntity.InstallCompleted ||
+            progress is ProgressEntity.InstallResolvedFailed ||
+            progress is ProgressEntity.InstallAnalysedFailed ||
+            progress is ProgressEntity.UninstallSuccess ||
+            progress is ProgressEntity.UninstallFailed ||
+            progress is ProgressEntity.UnarchiveFailed
+        ) {
+            builder.setOnlyAlertOnce(false)
         }
 
         val legacyProgressValue = when (progress) {
