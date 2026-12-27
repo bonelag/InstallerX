@@ -100,6 +100,7 @@
             android:launchMode="singleInstance"
             android:theme="@style/Theme.Installer.Translucent">
 
+            <!-- Standard APK / split-package MIME types (handles content:// URIs even without extension) -->
             <intent-filter android:priority="1">
                 <action android:name="android.intent.action.VIEW" />
                 <action android:name="android.intent.action.INSTALL_PACKAGE" />
@@ -109,10 +110,89 @@
                 <data android:scheme="content" />
                 <data android:scheme="file" />
                 <data android:mimeType="application/vnd.android.package-archive" />
-                <data android:pathPattern=".*" />
-                <data android:mimeType="*/*" />
+                <data android:mimeType="application/vnd.apks" />
+                <data android:mimeType="application/vnd.apkm" />
+                <data android:mimeType="application/vnd.xapk" />
+                <data android:mimeType="application/x-apk" />
+                <data android:mimeType="application/x-apks" />
+                <data android:mimeType="application/x-apkm" />
+                <data android:mimeType="application/x-xapk" />
+                <data android:mimeType="application/apks" />
+                <data android:mimeType="application/apkm" />
+                <data android:mimeType="application/xapk" />
             </intent-filter>
 
+            <!-- Explicit INSTALL_PACKAGE requests (matches system PackageInstaller) -->
+            <intent-filter android:priority="1">
+                <action android:name="android.intent.action.INSTALL_PACKAGE" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+
+                <data android:scheme="file" />
+                <data android:scheme="package" />
+                <data android:scheme="content" />
+            </intent-filter>
+
+            <!-- Renamed .apk.1 MIME type (e.g. QQ/WeChat/Zalo) -->
+            <intent-filter android:priority="1">
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="file" />
+                <data android:scheme="content" />
+                <data android:mimeType="*/apk.1" />
+            </intent-filter>
+
+            <!-- Generic MIME types ONLY when file extension is an installable package -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:host="*" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:mimeType="application/zip" />
+                <data android:mimeType="*/*" />
+                <data android:pathPattern=".*\\.apk" />
+                <data android:pathPattern=".*\\..*\\.apk" />
+                <data android:pathPattern=".*\\..*\\..*\\.apk" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.apk" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.apk" />
+                <data android:pathPattern=".*\\.APK" />
+                <data android:pathPattern=".*\\..*\\.APK" />
+                <data android:pathPattern=".*\\..*\\..*\\.APK" />
+                <data android:pathPattern=".*\\.apks" />
+                <data android:pathPattern=".*\\..*\\.apks" />
+                <data android:pathPattern=".*\\..*\\..*\\.apks" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.apks" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.apks" />
+                <data android:pathPattern=".*\\.APKS" />
+                <data android:pathPattern=".*\\..*\\.APKS" />
+                <data android:pathPattern=".*\\.apkm" />
+                <data android:pathPattern=".*\\..*\\.apkm" />
+                <data android:pathPattern=".*\\..*\\..*\\.apkm" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.apkm" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.apkm" />
+                <data android:pathPattern=".*\\.APKM" />
+                <data android:pathPattern=".*\\..*\\.APKM" />
+                <data android:pathPattern=".*\\.xapk" />
+                <data android:pathPattern=".*\\..*\\.xapk" />
+                <data android:pathPattern=".*\\..*\\..*\\.xapk" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.xapk" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.xapk" />
+                <data android:pathPattern=".*\\.XAPK" />
+                <data android:pathPattern=".*\\..*\\.XAPK" />
+                <data android:pathPattern=".*\\.apk\\.1" />
+                <data android:pathPattern=".*\\..*\\.apk\\.1" />
+                <data android:pathPattern=".*\\..*\\..*\\.apk\\.1" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.apk\\.1" />
+            </intent-filter>
+
+            <!-- Share sheet: only accept installable package MIME types -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <action android:name="android.intent.action.SEND_MULTIPLE" />
@@ -120,9 +200,17 @@
                 <category android:name="android.intent.category.DEFAULT" />
 
                 <data android:mimeType="application/vnd.android.package-archive" />
-
-                <data android:pathPattern=".*" />
-                <data android:mimeType="*/*" />
+                <data android:mimeType="application/vnd.apks" />
+                <data android:mimeType="application/vnd.apkm" />
+                <data android:mimeType="application/vnd.xapk" />
+                <data android:mimeType="application/x-apk" />
+                <data android:mimeType="application/x-apks" />
+                <data android:mimeType="application/x-apkm" />
+                <data android:mimeType="application/x-xapk" />
+                <data android:mimeType="application/apks" />
+                <data android:mimeType="application/apkm" />
+                <data android:mimeType="application/xapk" />
+                <data android:mimeType="*/apk.1" />
             </intent-filter>
 
             <intent-filter android:priority="1">
